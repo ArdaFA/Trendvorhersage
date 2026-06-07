@@ -1,0 +1,671 @@
+---
+title: 'Thema 3: Trendvorhersage eines Aktienkurses'
+subtitle: 'Abschlussprojekt Maschinelles und statistisches Lernen in der Finanzwirtschaft'
+author: "Gruppe 3.4"
+date: "2025-02-02"
+output: html_document
+---
+
+## Informationen zu Rmarkdown
+Dieses Rmarkdown-Dokument dient als Vorlage für die Abgabe des Abschlussprojektes in der Veranstaltung "Statistisches und Maschinelles Lernen in der Finanzwirtschaft". In den einzelnen Code-Blöcken können Sie den gewohnten R-Code eingeben und einzeln ausführen lassen. Mit dem Zusatz {r, inlude=FALSE} können Sie Chucks im Output ausschließen, mit {r, echo=FALSE} können Sie nur den Output im finalen Dokument anzeigen lassen. Weitere Informationen finden Sie unter <http://rmarkdown.rstudio.com>. 
+
+Neue Code-Blöcke können über **STRG + ALT + I** hinzugefügt werden. Klicken Sie auf **Knit**, um das Rmarkdown-Dokument als .html-Datei zu erstellen.
+
+Geben Sie bitte zunächst Ihr Thema und die Nummer Ihrer Gruppe in der Kopfzeile ein, sowie die Namen der Gruppenmitglieder unter den jeweiligen Aufgabenteilen. Achten Sie vor der Abgabe darauf, dass Ihr Rmarkdown-Dokument vollständig kompiliert werden kann und alle Aufgabenteile korrekt eingefügt worden sind. Ein nicht ausführbarer Code kann sich negativ auf die Note auswirken und ggf. zum Nichtbestehen führen. Denken Sie zudem an die Kommentierung Ihres Codes und des Outputs. Reichen Sie zur Abgaben sowohl die HTML-Datei, die Rmarkdown-Datei als auch Ihre Präsentationsfolien ein.
+
+
+### Einbindung benötigter Pakete
+Hier können Pakete und Bibliotheken eingebunden werden, die für die Bearbeitung des Projektes genutzt werden.
+```{r}
+#Datenimport
+library(readxl)
+#Datenüberblick
+library(skimr)
+#Datenverarbeitung (Zeitreihen)
+library(lubridate)
+#Datenmanipulation und Visualisierung 
+library(tidyverse)
+#Um die lead verwenden zu können
+library(dplyr)
+
+
+```
+
+
+## Teil 1: Datenaufbereitung
+**Autor: Eda Öztürk**
+```{r}
+# 1. Import der Excel-Datei
+data_raw <- read_excel("data_gruppe3.4_Unilever.xlsx")
+# Namen vereinheitlichen
+data_raw <- janitor::clean_names(data_raw)
+
+# 2. Überblick des Datensatzes verschaffen
+# 2.780 Beobachtungen mit insgesamt 31 Variablen (1 character, 29 numeric und 1 POSIXct Variabeln)
+my_skim <- skim_with(numeric = sfl(p25 = NULL, p50 = NULL, p75 = NULL))
+my_skim(data_raw)
+
+# 3. Exchange Date wird in eine Datum Variable umgewandelt, die Zeit entfernen und sortiert
+data_raw <- data_raw %>% 
+  mutate(exchange_date = as.Date(exchange_date)) %>%
+  arrange(exchange_date)
+
+# 4. Zielvariable trend definieren (Trend der 5 Tage)
+# close_5 ist die Hilfsvariable
+data_raw$close_5 <- dplyr::lead(data_raw$close, 5)
+data_raw$trend <- ifelse(data_raw$close_5 - data_raw$close >= 0, 1, 0)
+
+#Prüft die trend Variable
+ggplot(data_raw, aes(x = trend)) +
+  geom_bar(color ="darkcyan",fill = "darkcyan", ) +
+  xlab("Trend") + 
+  ylab("Häufigkeit")
+
+# 5. Leere Werte prüfen
+colSums(is.na(data_raw))
+#Leere Werte löschen
+data_raw <- na.omit(data_raw)
+
+# 6. Redundanzen überprüfen
+nrow(data_raw)
+nrow(distinct(data_raw))
+#Interpretation: beide Werte sind gleich und somit liegen keine Duplikate vor
+
+#7. Es werden nur die Werte gefiltert, in dem der Tageshoch >= Tagestief ist
+data_raw <- data_raw %>%
+  filter(
+    high >= low
+  )
+
+# 8. Histogramm des Schlusskurses
+ggplot(data_raw, aes(x = close)) + 
+  geom_histogram(color="darkcyan", fill = "darkcyan", ) + 
+  xlab("Schlusspreis") + 
+  ylab("Häufigkeit")
+
+#Entfernt Schlusspreis <= 0
+data_raw <- data_raw[data_raw$close > 0,]
+
+# 9. Histogramm des Handelsvolumens
+ggplot(data_raw, aes(x = volume)) + 
+  geom_histogram(color="darkcyan", fill = "darkcyan", ) + 
+  xlab("Volume") + 
+  ylab("Häufigkeit")
+
+# Volumen-Quantil, dass oberhalb 99% ist wurde entfernen
+upper_volume <- quantile(data_raw$volume, 0.99)
+data_raw <- data_raw %>%
+  filter(volume <=upper_volume)
+
+# 10. Kategoriale Variablen darstellen: nur eine Kategorie und Währungsart vorhanden, deswegen keine weiteren Schritte erforderlich
+ggplot(data_raw, aes(currency)) + 
+  geom_bar(color ="darkcyan",fill = "darkcyan", ) +
+  xlab("Währungsart") + 
+  ylab("Anzahl")
+
+# 11. Korrelation von den Variablen berechnen, damit Redundanzen eliminiert werden und Beispiele abbilden
+variable <- c("sma10", "sma20", "ema10", "ema20", "b_bands_dn", "b_bands_mavg", "b_bands_pct_b", "b_bands_up", "rsi10", "rsi20", "macd_macd", "macd_signal", "adx_d_ip", "adx_d_in", "adx_dx", "adx_adx", "stoch_fast_k", "stoch_fast_d", "stoch_slow_d")
+
+cor_matrix <- (cor(data_raw[, variable]))
+round(cor_matrix,3)
+
+cor_sma <-round(cor(data_raw$sma10, data_raw$sma20),3)
+cor_ema <-round(cor(data_raw$ema10, data_raw$ema20),3)
+
+ggplot(data_raw, aes(sma10,sma20,))+
+  geom_point(alpha = 1, shape = 21, size = 3)+
+  geom_abline(slote = 1, intercept = 0, linetype = "dashed", color = "darkcyan", size = 1) +
+  ylab("Simple Moving Average20") +
+  xlab("Simple Moving Average10")
+
+ggplot(data_raw, aes(ema10,ema20,))+
+  geom_point(alpha = 1, shape = 21, size = 3)+
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "darkcyan", size = 1) +
+  ylab("Exponential Moving Average20") +
+  xlab("Exponential Moving Average10")
+
+# 12. Entfernung überflüssiger Variablen
+data_raw <- data_raw %>%
+  dplyr::select (-close_5, -currency, -sma10, -sma20, -ema20, -b_bands_dn, -b_bands_mavg, -b_bands_up)
+
+# 13. Aufteilen in Trainigs- und Testdaten
+n <- nrow(data_raw)
+
+# 70/30 Data-Split
+split73 <- round(n*0.7)
+train73 <- data_raw [1:split73,]
+test73 <- data_raw[(split73 + 1):n, ]
+
+# 80/20 Data-Split
+split82 <- round(n*0.8)
+train82 <- data_raw [1:split82,]
+test82 <- data_raw [split82 :n, ]
+
+#Speichert den gesamten Teil
+save.image(file = "Teil_I_ Datenvorbereitung.RData")
+
+```
+
+
+## Teil 2: Modellierung
+**Autor: Arda Fikret Azakli**
+
+### 2.1 Laden der zusätzlichen Pakete für die Modellierung
+```{r message=FALSE, warning=FALSE}
+# ============================================================================
+# ZUSÄTZLICHE PAKETE FÜR MODELLIERUNG
+# ============================================================================
+
+# Modellierung mit tidymodels Framework
+library(tidymodels)
+library(workflows)
+library(tune)
+library(rsample)
+library(recipes)
+library(parsnip)
+library(yardstick)
+
+# Spezifische Modellpakete
+library(rpart)        # Entscheidungsbaum
+library(rpart.plot)   # Visualisierung Entscheidungsbaum
+library(randomForest) # Random Forest & Bagging
+library(glmnet)       # Penalisierte Regression (Ridge, Lasso, Elastic Net)
+library(kknn)         # K-Nearest Neighbors
+library(class)        # KNN Basis
+
+# Evaluation
+library(pROC)         # ROC Kurven
+library(caret)        # Konfusionsmatrix und weitere Metriken
+
+# Visualisierung
+library(ggplot2)
+library(corrplot)
+library(cowplot)
+library(viridis)
+```
+
+### 2.2 Vorbereitung und Klassenverteilung
+```{r}
+# ============================================================================
+# ZIELVARIABLE ALS FAKTOR DEFINIEREN
+# ============================================================================
+# mit as.factor: sagen wir, dass die Trend Daten (0 und 1) keine Zahl sondern Kategorien sind.
+# 0 ist Gruppe A: Fallen
+# 1 ist Gruppe B: Steigen
+# Konvertierung der Zielvariable in Faktoren (Klassifikation)
+train73$trend <- as.factor(train73$trend)
+test73$trend <- as.factor(test73$trend)
+
+# Überprüfung des Klassenverhältnisses (Benchmark)
+cat("Klassenverteilung im Training:\n")
+print(prop.table(table(train73$trend)))
+
+# Einfacher Plot zur Überprüfung
+ggplot(train73, aes(x = trend, fill = trend)) +
+  geom_bar() +
+  labs(title = "Klassenverteilung (0 = Fallen, 1 = Steigen)", y = "Anzahl") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+# Fazit: Klassen sind annähernd ausgeglichen (~53% Steigen). 
+# Daher ist kein Resampling (z.B. SMOTE) notwendig.
+
+# Interpretation: Die Klassen sind relativ ausgeglichen (~47% vs ~53%)
+# jetzt können wir sicherstellen dass das Modell beim Lernen nicht durch ein Ungleichgewicht verzerrt wird. 
+# Daher ist keine Anpassung der Daten (z.B. Resampling) notwendig.
+```
+
+### 2.3 Rezept für Datenpräprozessierung
+```{r}
+# Wir definieren ein "Rezept" für die Datenaufbereitung.
+# Vorteil: Verhindert Data Leakage, da Normalisierungsparameter nur auf Training gelernt werden.
+
+recipe_base <- recipe(trend ~ ., data = train73) %>%
+  
+  # 1. Datum entfernen
+  step_rm(exchange_date) %>% # ich möchte die Spalte "trend" vorhersagen und dafür alle anderen Splaten(.) als input nutzen.
+  
+  # 2. Normalisierung (Z-Score), wichtig für KNN und Elastic Net
+  step_normalize(all_numeric_predictors()) %>% # Alle Zahlen werden auf die gleiche Skala gebracht (Mittelwert = 0, Standardabweichung = 1)
+  # Bei KNN zB wird Abstände berechnet, ohne normalisierung würde beim Volumen riesige unterschiede aber beim RSI nicht, auch wenn RSI wichtiger wäre.
+  
+  # 3. Konstante Variablen entfernen (Sicherheitsschritt)
+  step_zv(all_predictors()) # zv steht für Zero-Varianz
+  # die Spalten, die sich nicht ändern, wurden hier rausgenommen. Die enthalten sowieso keine Info
+
+# Preprocessing anwenden
+# LERNEN
+# berechne den Mittelwert und die Standardabweichung von Train 73
+recipe_prep <- prep(recipe_base, training = train73) 
+
+# ANWENDEN
+train_processed <- bake(recipe_prep, new_data = train73)
+test_processed <- bake(recipe_prep, new_data = test73)
+
+# wir normalisieren es. Es ist für Baum egal, aber wir nutzen auch KNN und Penalisierte Reg (Elastic Net)
+# KNN basiert auf distanzberechnungen, ohne normalisierung würde es zum falschen Domination führen und das Modell wäre blind für RSI oder MACD
+cat("Daten erfolgreich vorverarbeitet.")
+```
+
+### 2.4 Modelle definieren
+```{r}
+
+# wir wissen erstmal nicht, ob bspw. für Entscheidungbaum es besser ist, wenn er 5 ebenen tief oder 10 ebenen?
+# tune() ist hier quasi platzhalter. SPäter werden wir verschiedene werte ausprobieren und nehmen den besten.
+
+# 1. Entscheidungsbaum (CART)
+# ein klassiches Wenn-Dann regelen. Wenn A > B dann kaufen/verkaufen
+# tree_depth: wie viele Fragen darf der baum stellen (wenn aber zu tief ist dann --> auswendig lernen)
+# cost_complexity(): pruning. die Äste abschneiden, die kaum Mehrwert bringen. 
+dt_spec <- decision_tree(tree_depth = tune(), min_n = tune(), cost_complexity = tune()) %>%
+  set_engine("rpart") %>% set_mode("classification")
+
+# 2. Random Forest
+# Sammlung von mehreren Entscheidungsbäumen. Mehrheit gewinnt.
+# mtry: jeder Baum darf nur eine zufällige Auswahl an Spalten ansehen. bwps nur 3 von 29. Dann sind die bäume zwingend unterschiedlich.
+rf_spec <- rand_forest(mtry = tune(), trees = tune(), min_n = tune()) %>%
+  set_engine("randomForest") %>% set_mode("classification")
+
+# 3. Bagging (mtry = p, also ALLE Variablen)
+# Unterschied zu RF: Bei Bagging werden ALLE Variablen bei jedem Split betrachtet
+n_predictors <- 22  # Anzahl deiner Prädiktoren nach Preprocessing
+
+bagging_spec <- rand_forest(
+  mtry = n_predictors,  # ALLE Variablen = Bagging!
+  trees = tune(), 
+  min_n = tune()
+) %>%
+  set_engine("randomForest") %>% # Bagging ist eine spezielle Art von Random Forest
+  set_mode("classification")
+
+# 4. KNN
+knn_spec <- nearest_neighbor( # Erstellen von KNN Modell
+  neighbors = tune(), # placeholder für: wie viele nachbarn fragen? es wird noch optimiert
+  weight_func = "rectangular" # alle nachbarn zählen gleich viel
+  ## Option 2: `"triangular"` oder `"gaussian"` (Alternative)
+  # Nähere Nachbarn zählen mehr!
+) %>%
+  set_engine("kknn") %>% 
+  set_mode("classification") # wir wollen klassen(0 oder 1), nicht die zahlen vorhersagen.
+
+# 5. Logistische Regression (Baseline, kein Tuning)
+logreg_spec <- logistic_reg() %>% # standard verfahren zur Ja/Nein Fragen
+  set_engine("glm") %>% # generalized lineare modell
+  set_mode("classification") # wir wollen die Klassen vorhersagen
+# dieses modell hat kein hyperparameter
+# Es gibt hier nichts zu optimieren. Das Modell berechnet einfach stur die Wahrscheinlichkeiten basierend auf der Statistik
+
+
+# 6. Elastic Net (Penalisierte Regression)
+# Lasso --> Raus
+# Ridge --> weniger Auswirkung
+
+glmnet_spec <- logistic_reg(
+  penalty = tune(),   # Lambda: die Strafe: Wie stark soll das Modell bestraft werden, wenn es viele Variablen nutzt?
+  # Hohes Lambda = Das Modell wird gezwungen, sehr simpel zu sein (wenige Variablen)
+  mixture = tune()    # Alpha (0=Ridge, 1=Lasso) ist eine Mischung
+  # alpha = 0 (ridge): das modell nutzt alle variablen, macht aber deren Einfluss kleiner
+  # alpha = 1 (lasso): das modell setzt unwichtiger variablen direkt zum NULL auf. Das ist eine "FEATURE SELECTION"
+  # tune() = wir suchen den perfekten mix????
+) %>%
+  set_engine("glmnet") %>% 
+  set_mode("classification")
+# Das PROBLEM: im Daten gäbe es viele Multikollinearität und normale logistiche regression kommt damit nicht klar. 
+# Das Elastic Net erkennt das: "Aha, SMA10 und SMA20 sind Zwillinge. Ich werfe einen davon raus (Lasso) oder behandle sie als Gruppe (Ridge)
+# deswegen ist das Modell viel Robuster. 
+```
+
+### 2.5 Setup Validierung (Tuning)
+```{r}
+set.seed(123) # reproduzierbarkeit
+
+# 10-fache Cross-Validation 
+cv_folds <- vfold_cv(train73, v = 10, strata = trend)
+# Wir teilen die Trainingsdaten in 10 Teile (Folds).  
+# Runde 1: Wir trainieren mit Teil 1-9 und testen an Teil 10.  
+# Runde 2: Wir trainieren mit Teil 1-8+10 und testen an Teil 9.  
+# ... das machen wir 10 mal.  
+# Am Ende nehmen wir den Durchschnitt aller 10 Ergebnisse.
+# Warum? --> Das verhindert, dass wir ein Modell wählen, das nur ZUFÄLLIG auf einem bestimmten Datenausschnitt gut war. Es macht das Ergebnis statistisch robust.
+
+# Metriken: Wir schauen nicht nur auf Accuracy und ROC-AUC
+# Wir sagen R, welche Noten es verteilen soll.
+# eval_metrics <- metric_set(accuracy, roc_auc, sensitivity, specificity)
+eval_metrics <- metric_set(accuracy, roc_auc, yardstick::sensitivity, yardstick::specificity) # yardstick haben wir wegen der Konflikt im html output gemacht
+
+# Workflows erstellen (Verbindet Rezept + Modell)
+wf_dt <- workflow() %>% add_recipe(recipe_base) %>% add_model(dt_spec)
+wf_rf <- workflow() %>% add_recipe(recipe_base) %>% add_model(rf_spec)
+wf_knn <- workflow() %>% add_recipe(recipe_base) %>% add_model(knn_spec)
+wf_logreg <- workflow() %>% add_recipe(recipe_base) %>% add_model(logreg_spec)
+wf_glmnet <- workflow() %>% add_recipe(recipe_base) %>% add_model(glmnet_spec)
+# Dank workflow() passiert Folgendes in der Kreuzvalidierung automatisch richtig:
+# Splitte Daten in 9 Teile Training / 1 Teil Test.
+# Lerne Mittelwert nur auf den 9 Teilen (Rezept).
+# Wende diesen Mittelwert auf den 1 Teil an.
+# Trainiere Modell auf den 9 Teilen.
+# Teste Modell auf dem 1 Teil.
+```
+
+### 2.6 Training & Tuning der Modelle
+```{r}
+# überall wo wir im 2.4 tune() geschrieben haben füllen wir jetzt
+cat("Starte Tuning der Hyperparameter...\n")
+
+# Hyperparameter = Einstellungen, die WIR wählen müssen (nicht vom Modell gelernt)
+# 
+# Beispiele:
+# - Entscheidungsbaum: Wie tief? (tree_depth = 3? 5? 10?)
+# - Random Forest: Wie viele Variablen pro Split? (mtry = 3? 5? 10?)
+# - KNN: Wie viele Nachbarn? (k = 1? 5? 20?)
+# - Elastic Net: Wie stark bestrafen? (λ = 0.01? 0.1? 1?)
+
+# Falsche Hyperparameter → Schlechtes Modell!
+# 
+# k = 1 bei KNN?     → Overfitting (zu flexibel)
+# k = 1000 bei KNN?  → Underfitting (zu starr)
+# k = optimal?       → Bestes Ergebnis!
+# 
+# ABER: Wir wissen nicht, was "optimal" ist!
+
+
+# Entscheidungsbaum
+tune_dt <- tune_grid(wf_dt, # nimm den workflow
+                     resamples = cv_folds, # nutze die 10-fache kreuzvalidierung -> R trainiert jetzt 10 modell
+                     grid = 10, # teste 10 zufällige kombinationen -> macht für jedes Modell 10 grid kombination
+                     # --> insgesamt 10x10= 100 modelle
+                     metrics = eval_metrics # bewerte sie nach Accuracy/AUC
+                     )
+
+# Random Forest
+tune_rf <- tune_grid(wf_rf, 
+                     resamples = cv_folds, 
+                     grid = 10, 
+                     metrics = eval_metrics
+                     )
+
+# KNN
+tune_knn <- tune_grid(wf_knn, 
+                      resamples = cv_folds, 
+                      grid = 10, 
+                      metrics = eval_metrics
+                      )
+
+# Elastic Net
+tune_glmnet <- tune_grid(wf_glmnet, 
+                         resamples = cv_folds, 
+                         grid = 10, 
+                         metrics = eval_metrics
+                         )
+
+# Logistische Regression (kein Tuning) # hat kein Hyperparameter
+fit_logreg <- fit_resamples(wf_logreg, 
+                            resamples = cv_folds, 
+                            metrics = eval_metrics
+                            )
+
+cat("Tuning abgeschlossen.")
+# Latin-Hypercube-Sampling
+```
+### 2.7 Vergleich der Tuning Ergebnisse (Cross-Validation)
+```{r}
+# Wir sammeln die Ergebnisse aller Modelle, um zu sehen, welches im Training am besten war.
+
+# PROBLEM: Das Ergebnis von tune_grid ist ein komplexes Objekt mit vielen Zahlen. 
+# Wir wollen nur eine Zahl wissen: "Was war der beste ROC-AUC-Wert, den dieses Modell erreicht hat?
+
+# LÖSUNG: Wir bauen uns eine kleine Hilfsfunktion. 
+# Sie sucht automatisch den besten Wert (show_best) und speichert dazu den Namen des Modells.
+
+# Funktion zum Extrahieren der besten Metriken pro Modell
+get_best_metric <- function(tune_res, model_name) {
+  show_best(tune_res, metric = "roc_auc", n = 1) %>%
+    mutate(model = model_name) %>%
+    select(model, mean, std_err, .metric)
+}
+
+# Ergebnisse zusammenfügen
+cv_comparison <- bind_rows(
+  get_best_metric(tune_dt, "Decision Tree"),
+  get_best_metric(tune_rf, "Random Forest"),
+  get_best_metric(tune_knn, "KNN"),
+  get_best_metric(tune_glmnet, "Elastic Net"),
+  collect_metrics(fit_logreg) %>% filter(.metric == "roc_auc") %>% mutate(model = "Log. Reg.") %>% select(model, mean, std_err, .metric)
+) %>%
+  arrange(desc(mean)) # Sortieren nach bester Performance
+
+# 1. Tabelle ausgeben
+cat("Ranking der Modelle nach ROC-AUC (Training/CV):\n")
+print(cv_comparison)
+
+# 2. Visualisierung des Vergleichs: NUR ROC-AUC (Hauptmetrik)
+ggplot(cv_comparison, aes(x = reorder(model, mean), y = mean)) +
+  geom_point(size = 4, color = "darkcyan") +
+  geom_errorbar(aes(ymin = mean - std_err, ymax = mean + std_err), width = 0.2, color = "darkgray") +
+  labs(title = "Modellvergleich: ROC-AUC (Cross-Validation)",
+       subtitle = "Mittelwert +/- Standardfehler aus 10 Folds",
+       x = "Modell",
+       y = "ROC-AUC") +
+  coord_flip() +
+  theme_minimal()
+
+# ============================================================================
+# Plot mit 4 Metriken
+# ============================================================================
+
+# Hilfsfunktion: Beste Ergebnisse für ALLE Metriken extrahieren
+get_best_all_metrics <- function(tune_res, model_name) {
+  tune_res %>%
+    collect_metrics() %>%
+    group_by(.metric) %>%
+    slice_max(mean, n = 1) %>%
+    ungroup() %>%
+    mutate(model = model_name) %>%
+    select(model, .metric, mean, std_err)
+}
+
+# Ergebnisse aller Modelle für alle Metriken sammeln
+all_metrics_comparison <- bind_rows(
+  get_best_all_metrics(tune_dt, "Decision Tree"),
+  get_best_all_metrics(tune_rf, "Random Forest"),
+  get_best_all_metrics(tune_knn, "KNN"),
+  get_best_all_metrics(tune_glmnet, "Elastic Net"),
+  # Logistische Regression (ohne Tuning)
+  collect_metrics(fit_logreg) %>% 
+    mutate(model = "Log. Reg.") %>% 
+    select(model, .metric, mean, std_err)
+)
+
+# 4-Metriken-Plot erstellen
+ggplot(all_metrics_comparison, aes(x = reorder(model, mean), y = mean, color = model)) +
+  geom_point(size = 3) +
+  geom_errorbar(aes(ymin = mean - std_err, ymax = mean + std_err), width = 0.2) +
+  facet_wrap(~.metric, scales = "free_y", ncol = 2) +
+  coord_flip() +
+  labs(title = "Modellvergleich: Alle Metriken (Cross-Validation)",
+       subtitle = "Mittelwert +/- Standardfehler aus 10 Folds",
+       x = "Modell",
+       y = "Wert") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+
+### 2.8 Auswahl der besten Modelle
+```{r}
+# ============================================================================
+# 1. OPTIMALE HYPERPARAMETER ANZEIGEN (für Präsentation Folie 9a)
+# ============================================================================
+cat("=== RANDOM FOREST ===\n")
+print(select_best(tune_rf, metric = "roc_auc"))
+
+cat("\n=== KNN ===\n")
+print(select_best(tune_knn, metric = "roc_auc"))
+
+cat("\n=== DECISION TREE ===\n")
+print(select_best(tune_dt, metric = "roc_auc"))
+
+cat("\n=== ELASTIC NET ===\n")
+print(select_best(tune_glmnet, metric = "roc_auc"))
+
+# ============================================================================
+# 2. FINALE MODELLE TRAINIEREN (Folie 9b)
+# ============================================================================
+# Funktion zum Auswählen und Finalisieren
+finalize_and_fit <- function(workflow, tune_result, name) {
+  best_params <- select_best(tune_result, metric = "roc_auc")
+  final_wf <- finalize_workflow(workflow, best_params)
+  final_fit <- fit(final_wf, data = train73)
+  return(final_fit)
+}
+
+# Finale Modelle trainieren
+final_fit_dt <- finalize_and_fit(wf_dt, tune_dt, "Tree")
+final_fit_rf <- finalize_and_fit(wf_rf, tune_rf, "Random Forest")
+final_fit_knn <- finalize_and_fit(wf_knn, tune_knn, "KNN")
+final_fit_glmnet <- finalize_and_fit(wf_glmnet, tune_glmnet, "Elastic Net")
+final_fit_logreg <- fit(wf_logreg, data = train73)
+
+# ============================================================================
+# 3. VARIABLE IMPORTANCE (Folie 9c)
+# ============================================================================
+rf_model <- extract_fit_engine(final_fit_rf)
+varImpPlot(rf_model, main = "Wichtigkeit der Variablen (Random Forest)", col="darkblue")
+```
+
+## Teil 3: Anwendung (Evaluation auf Testdaten)
+**Autor: Arda Fikret Azakli**
+
+### 3.1 Vorhersagen auf Testdaten
+```{r}
+# ============================================================================
+# VORHERSAGEN AUF TESTDATEN ERSTELLEN
+# ============================================================================
+# Hilfsfunktion für Vorhersage und Metriken
+evaluate_model <- function(model, test_data, name) {
+  preds <- predict(model, test_data) %>% pull(.pred_class)
+  probs <- predict(model, test_data, type = "prob") %>% pull(.pred_1)
+  
+  cm <- confusionMatrix(preds, test_data$trend, positive = "1")
+  roc_val <- roc(test_data$trend, probs, direction = "<", quiet = TRUE)
+  
+  return(list(
+    Name = name,
+    Accuracy = cm$overall["Accuracy"],
+    ROC_AUC = auc(roc_val),
+    Sensitivity = cm$byClass["Sensitivity"],
+    Specificity = cm$byClass["Specificity"],
+    Preds = preds,
+    Probs = probs
+  ))
+}
+
+# Evaluation aller Modelle
+res_dt <- evaluate_model(final_fit_dt, test73, "Decision Tree")
+res_rf <- evaluate_model(final_fit_rf, test73, "Random Forest")
+res_knn <- evaluate_model(final_fit_knn, test73, "KNN")
+res_log <- evaluate_model(final_fit_logreg, test73, "Log. Regression")
+res_glm <- evaluate_model(final_fit_glmnet, test73, "Elastic Net")
+
+# Ergebnisse zusammenfassen - mit data.frame statt bind_rows
+results <- data.frame(
+  Modell = c(res_dt$Name, res_rf$Name, res_knn$Name, res_log$Name, res_glm$Name),
+  Accuracy = c(round(res_dt$Accuracy, 4), round(res_rf$Accuracy, 4), 
+               round(res_knn$Accuracy, 4), round(res_log$Accuracy, 4), 
+               round(res_glm$Accuracy, 4)),
+  ROC_AUC = c(round(res_dt$ROC_AUC, 4), round(res_rf$ROC_AUC, 4),
+              round(res_knn$ROC_AUC, 4), round(res_log$ROC_AUC, 4),
+              round(res_glm$ROC_AUC, 4)),
+  Sensitivity = c(round(res_dt$Sensitivity, 4), round(res_rf$Sensitivity, 4),
+                  round(res_knn$Sensitivity, 4), round(res_log$Sensitivity, 4),
+                  round(res_glm$Sensitivity, 4)),
+  Specificity = c(round(res_dt$Specificity, 4), round(res_rf$Specificity, 4),
+                  round(res_knn$Specificity, 4), round(res_log$Specificity, 4),
+                  round(res_glm$Specificity, 4))
+)
+
+knitr::kable(results, caption = "Vergleich der Modelle auf Testdaten")
+```
+### 3.2 Konfusionsmatrix (Random Forest)
+```{r}
+# ============================================================================
+# KONFUSIONSMATRIZEN FÜR ALLE MODELLE
+# ============================================================================
+
+# Konfusionsmatrizen erstellen
+RF_confusion_matrix <- confusionMatrix(res_rf$Preds, test73$trend, positive = "1")
+KNN_confusion_matrix <- confusionMatrix(res_knn$Preds, test73$trend, positive = "1")
+DT_confusion_matrix <- confusionMatrix(res_dt$Preds, test73$trend, positive = "1")
+Log_confusion_matrix <- confusionMatrix(res_log$Preds, test73$trend, positive = "1")
+Elastic_confusion_matrix <- confusionMatrix(res_glm$Preds, test73$trend, positive = "1")
+
+# Ausgabe der Konfusionsmatrizen
+cat("# Random Forest\n")
+RF_confusion_matrix
+
+cat("\n# KNN\n")
+KNN_confusion_matrix
+
+cat("\n# Decision Tree\n")
+DT_confusion_matrix
+
+cat("\n# Logistische Regression\n")
+Log_confusion_matrix
+
+cat("\n# Elastic Net\n")
+Elastic_confusion_matrix
+```
+
+
+### 3.3 ROC Kurven
+```{r}
+plot(roc(test73$trend, res_rf$Probs, direction="<"), 
+     col="darkgreen", 
+     main="ROC Kurven Vergleich", 
+     legacy.axes = TRUE,                      # WICHTIG: Macht die Achse zu 1-Spezifizität
+     xlab="False Positive Rate (1 - Specificity)") # Beschriftung eindeutig machen
+
+plot(roc(test73$trend, res_dt$Probs, direction="<"), col="red", add=TRUE)
+plot(roc(test73$trend, res_knn$Probs, direction="<"), col="blue", add=TRUE)
+plot(roc(test73$trend, res_log$Probs, direction="<"), col="grey", add=TRUE)
+
+legend("bottomright", legend=c("RF", "Tree", "KNN", "LogReg"), 
+       col=c("darkgreen", "red", "blue", "grey"), lwd=2)
+```
+
+### 3.3 Trading Somulation
+```{r}
+# Wir simulieren: Wenn Modell "1" sagt -> Kaufen. Sonst -> Cash halten.
+# Startkapital: 1000 EUR
+
+market_returns <- (test73$close - lag(test73$close)) / lag(test73$close)
+market_returns[is.na(market_returns)] <- 0
+
+# Berechnung der Strategie-Rendite
+calc_equity <- function(preds) {
+  signal <- as.numeric(as.character(preds)) # 0 oder 1
+  # Signal von Gestern gilt für Rendite Heute
+  strat_ret <- c(0, head(signal, -1) * tail(market_returns, -1))
+  return(1000 * cumprod(1 + strat_ret))
+}
+
+# Berechnung
+eq_buyhold <- 1000 * cumprod(1 + market_returns)
+eq_rf <- calc_equity(res_rf$Preds)
+eq_knn <- calc_equity(res_knn$Preds)
+
+# Plot
+plot(eq_buyhold, type="l", lwd=2, ylim=range(c(eq_buyhold, eq_rf)), 
+     main="Trading Simulation: Random Forest vs. Markt", ylab="Portfolio Wert", xlab="Tage")
+lines(eq_rf, col="darkgreen", lwd=2)
+lines(eq_knn, col="blue", lwd=1)
+legend("topleft", legend=c("Buy & Hold", "Random Forest", "KNN"), 
+       col=c("black", "darkgreen", "blue"), lwd=2)
+
+# Endstand
+cat("Endkapital Buy & Hold:", round(tail(eq_buyhold, 1), 2), "EUR\n")
+cat("Endkapital Random Forest:", round(tail(eq_rf, 1), 2), "EUR\n")
+```
+
+
+
