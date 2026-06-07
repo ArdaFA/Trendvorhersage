@@ -1,0 +1,2 @@
+# Trendvorhersage
+Trendvorhersage eines Aktienkurses
