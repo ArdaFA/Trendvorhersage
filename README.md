@@ -14,7 +14,7 @@ Die gesamte Pipeline wurde nach dem Prinzip der reproduzierbaren Forschung (*Rep
 - **Programmiersprache:** R
 - **Dokumenten-Framework:** R Markdown (.Rmd)
 - **Output-Format:** HTML (Interaktiver Web-Bericht)
-- **Wichtige R-Pakete:** `tidyverse`, `ggplot2`, `dplyr` (oder plattformspezifische Bibliotheken für Datenmanipulation und Visualisierung)
+- **Wichtige R-Pakete:** `tidyverse`, `ggplot2`, `dplyr`
 
 ## Repository-Struktur
 - `Abschlussprojekt_Gruppe3_4.Rmd`: Das primäre R-Markdown-Skript, welches den vollständigen Analysecode und die dokumentierten Zwischenschritte enthält.
