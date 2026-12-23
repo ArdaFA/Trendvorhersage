@@ -20,9 +20,10 @@ Die gesamte Pipeline wurde nach dem Prinzip der reproduzierbaren Forschung (*Rep
 - `Abschlussprojekt_Gruppe3_4.Rmd`: Das primäre R-Markdown-Skript, welches den vollständigen Analysecode und die dokumentierten Zwischenschritte enthält.
 - `Output_R_Markdown.html`: Der fertig gerenderte, interaktive Bericht zur direkten Ansicht im Webbrowser.
 - `data_gruppe3.4_Unilever.csv`: Der zugrundeliegende (anonymisierte) Datensatz für die Analyse.
+<img width="1768" height="1194" alt="image" src="https://github.com/user-attachments/assets/86e9ffaf-207f-40ea-bb86-0b5fd1328903" />
 
 
 ---
-* Dieses Teamprojekt wurde von Eda Özdemir und Arda Azakli durchgeführt.
+* Dieses Teamprojekt wurde von Eda Öztürk und Arda Azakli durchgeführt.
 ---
 *Hinweis: Aus Gründen des Urheberrechts und der akademischen Integrität wurde die offizielle Aufgabenstellung der Universität bewusst nicht in diesem Repository veröffentlicht.*
